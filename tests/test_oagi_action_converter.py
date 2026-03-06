@@ -66,6 +66,46 @@ class TestDragAction:
         assert result[1][1] is True
 
 
+class TestMouseMoveAction:
+    def test_mouse_move_generates_moveto(self, converter):
+        action = Action(type=ActionType.MOUSE_MOVE, argument="500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 1
+        assert "pyautogui.moveTo(" in cmds[0]
+
+
+class TestPressClickAction:
+    def test_press_click_generates_keydown_click_keyup(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="ctrl;left_click;500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert "pyautogui.keyDown('ctrl')" == cmds[0]
+        assert "pyautogui.click(" in cmds[1]
+        assert "pyautogui.keyUp('ctrl')" == cmds[2]
+
+    def test_press_click_right_click(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="shift;right_click;100, 200", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert "pyautogui.keyDown('shift')" == cmds[0]
+        assert "pyautogui.rightClick(" in cmds[1]
+        assert "pyautogui.keyUp('shift')" == cmds[2]
+
+    def test_press_click_multiple_modifiers(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="ctrl+shift;left_click;500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 5
+        assert "pyautogui.keyDown('ctrl')" == cmds[0]
+        assert "pyautogui.keyDown('shift')" == cmds[1]
+        assert "pyautogui.click(" in cmds[2]
+        assert "pyautogui.keyUp('shift')" == cmds[3]
+        assert "pyautogui.keyUp('ctrl')" == cmds[4]
+
+
 class TestHotkeyAction:
     def test_hotkey_conversion(self, converter):
         action = Action(type=ActionType.HOTKEY, argument="ctrl+c", count=1)

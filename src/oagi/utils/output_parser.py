@@ -7,23 +7,50 @@
 # -----------------------------------------------------------------------------
 
 import re
+from typing import Literal
 
 from ..types.models.action import Action, ActionType
 from ..types.models.step import Step
 
 
-def parse_raw_output(raw_output: str) -> Step:
+def parse_raw_output(
+    raw_output: str,
+    parser_mode: Literal["qwen3", "legacy", "auto"] = "legacy",
+) -> Step:
     """Parse raw LLM output into structured Step format.
+
+    Args:
+        raw_output: Raw text output from the LLM
+        parser_mode: Parser to use.
+            - "legacy": OAGI tag format (<|think_start|>...<|action_start|>...)
+            - "qwen3": Qwen3-VL JSON tool_call format (<tool_call>...</tool_call>)
+            - "auto": Try qwen3 first, fall back to legacy
+
+    Returns:
+        Step object with parsed reasoning and actions
+    """
+    if parser_mode == "qwen3":
+        from .qwen3vl_parser import parse_qwen3vl_output
+        return parse_qwen3vl_output(raw_output)
+
+    if parser_mode == "auto":
+        # Try qwen3 format first (look for <tool_call> marker)
+        if "<tool_call>" in raw_output:
+            from .qwen3vl_parser import parse_qwen3vl_output
+            return parse_qwen3vl_output(raw_output)
+        # Fall back to legacy
+        return _parse_legacy_output(raw_output)
+
+    # Default: legacy
+    return _parse_legacy_output(raw_output)
+
+
+def _parse_legacy_output(raw_output: str) -> Step:
+    """Parse legacy OAGI tag format output.
 
     Expected format:
     <|think_start|> reasoning text <|think_end|>
     <|action_start|> action1(args) & action2(args) & ... <|action_end|>
-
-    Args:
-        raw_output: Raw text output from the LLM
-
-    Returns:
-        Step object with parsed reasoning and actions
     """
     # Extract reasoning/thinking
     think_pattern = r"<\|think_start\|>(.*?)<\|think_end\|>"

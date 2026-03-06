@@ -389,6 +389,35 @@ class PyautoguiActionConvertor:
             x, y = self._parse_click_coords(argument)
             return [f"pyautogui.rightClick(x={x}, y={y})"]
 
+        if action_type == ActionType.MOUSE_MOVE.value:
+            x, y = self._parse_click_coords(argument)
+            return [f"pyautogui.moveTo({x}, {y})"]
+
+        if action_type == ActionType.PRESS_CLICK.value:
+            # Format: "modifier_keys;click_type;x, y"
+            parts = argument.split(";")
+            if len(parts) != 3:
+                raise ValueError(
+                    f"Invalid press_click format: '{argument}'. "
+                    f"Expected 'modifiers;click_type;x, y'"
+                )
+            modifier_str, click_type, coord_str = parts
+            x, y = self._parse_click_coords(coord_str.strip())
+            modifiers = [self._normalize_key(k) for k in modifier_str.split("+") if k]
+            # Map click_type to pyautogui function
+            click_func_map = {
+                "left_click": f"pyautogui.click(x={x}, y={y})",
+                "right_click": f"pyautogui.rightClick(x={x}, y={y})",
+                "double_click": f"pyautogui.doubleClick(x={x}, y={y})",
+                "triple_click": f"pyautogui.tripleClick(x={x}, y={y})",
+            }
+            click_cmd = click_func_map.get(click_type, f"pyautogui.click(x={x}, y={y})")
+            # keyDown(mods) → click → keyUp(mods reversed)
+            cmds = [f"pyautogui.keyDown({k!r})" for k in modifiers]
+            cmds.append(click_cmd)
+            cmds.extend(f"pyautogui.keyUp({k!r})" for k in reversed(modifiers))
+            return cmds
+
         if action_type == ActionType.DRAG.value:
             sx, sy, ex, ey = self._parse_drag_coords(argument)
             return [

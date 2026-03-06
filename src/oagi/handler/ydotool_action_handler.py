@@ -115,6 +115,24 @@ class YdotoolActionHandler(Ydotool):
         count = int(action.count or 1)
 
         match action.type:
+            case ActionType.MOUSE_MOVE:
+                x, y = self._parse_coords(arg)
+                self.move(x, y)
+
+            case ActionType.PRESS_CLICK:
+                # Format: "modifier_keys;click_type;x, y"
+                parts = arg.split(";")
+                modifier_str, click_type, coord_str = parts[0], parts[1], parts[2]
+                x, y = self._parse_coords(coord_str.strip())
+                modifiers = [self._normalize_key(k) for k in modifier_str.split("+") if k]
+                for mod in modifiers:
+                    self.key_down(mod)
+                click_count = {"double_click": 2, "triple_click": 3}.get(click_type, 1)
+                is_right = click_type == "right_click"
+                self.click(x, y, right=is_right, count=click_count)
+                for mod in reversed(modifiers):
+                    self.key_up(mod)
+
             case ActionType.DRAG:
                 x1, y1, x2, y2 = self._parse_drag_coords(arg)
                 self.drag(x1, y1, x2, y2, count=count)

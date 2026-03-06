@@ -33,13 +33,147 @@ The user instruction is:
 """
 
 
-def build_prompt(task_description: str) -> str:
-    """Build the instruction prompt for the OAGI model.
+def build_prompt(
+    task_description: str,
+    prompt_mode: str = "legacy",
+) -> str:
+    """Build the instruction prompt.
 
     Args:
         task_description: The task description to include in the prompt
+        prompt_mode: "legacy" (OAGI tag format) or "qwen3" (Qwen3-VL tool_call format)
 
     Returns:
-        The formatted prompt string with action format documentation
+        The formatted prompt string
     """
+    if prompt_mode == "qwen3":
+        return qwen3vl_build_prompt(task_description)
     return instruction_template.format(instruction=task_description)
+
+
+# ============================================================================
+# Qwen3-VL prompt builder
+# ============================================================================
+
+# Tool definition for Qwen3-VL tool calling.
+# Passed to apply_chat_template(tools=[COMPUTER_USE_TOOL]) — the chat template
+# auto-generates the "# Tools" system prompt from this dict.
+COMPUTER_USE_TOOL = {
+    "type": "function",
+    "function": {
+        "name_for_human": "computer_use",
+        "name": "computer_use",
+        "description": (
+            "Use a mouse and keyboard to interact with a computer, and take screenshots.\n"
+            "* This is an interface to a desktop GUI. You do not have access to a terminal or "
+            "applications menu. You must click on desktop icons to start applications.\n"
+            "* Some applications may take time to start or process actions, so you may need to wait "
+            "and take successive screenshots to see the results of your actions. E.g. if you click on "
+            "Firefox and a window doesn't open, try wait and taking another screenshot.\n"
+            "* The screen's resolution is 1000x1000.\n"
+            "* Whenever you intend to move the cursor to click on an element like an icon, you should "
+            "consult a screenshot to determine the coordinates of the element before moving the cursor.\n"
+            "* If you tried clicking on a program or link but it failed to load even after waiting, try "
+            "adjusting your cursor position so that the tip of the cursor visually falls on the element "
+            "that you want to click.\n"
+            "* Make sure to click any buttons, links, icons, etc with the cursor tip in the center of "
+            "the element. Don't click boxes on their edges unless asked."
+        ),
+        "parameters": {
+            "properties": {
+                "action": {
+                    "description": (
+                        "* `key`: Performs key down presses on the arguments passed in order, then "
+                        "performs key releases in reverse order.\n"
+                        "* `type`: Type a string of text on the keyboard.\n"
+                        "* `mouse_move`: Move the cursor to a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `left_click`: Click the left mouse button at a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `left_click_drag`: Click and drag the cursor to a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `right_click`: Click the right mouse button at a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `double_click`: Double-click the left mouse button at a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `triple_click`: Triple-click the left mouse button at a specified (x, y) pixel coordinate on the screen.\n"
+                        "* `press_click`: Press and hold a key, then perform a mouse click at a specified (x, y) pixel coordinate on the screen, then release the key.\n"
+                        "* `scroll`: Performs a scroll of the mouse scroll wheel.\n"
+                        "* `wait`: Wait specified seconds for the change to happen.\n"
+                        "* `terminate`: Terminate the current task and report its completion status."
+                    ),
+                    "enum": [
+                        "key", "type", "mouse_move", "left_click", "left_click_drag",
+                        "right_click", "double_click", "triple_click", "press_click",
+                        "scroll", "wait", "terminate",
+                    ],
+                    "type": "string",
+                },
+                "keys": {
+                    "description": "Required only by `action=key` and `action=press_click`.",
+                    "type": "array",
+                },
+                "text": {
+                    "description": "Required only by `action=type`.",
+                    "type": "string",
+                },
+                "coordinate": {
+                    "description": "The x,y coordinates for mouse actions.",
+                    "type": "array",
+                },
+                "count": {
+                    "description": "The number of times to perform the action.",
+                    "type": "number",
+                },
+                "click_type": {
+                    "description": "The type of mouse click. Required only by `action=press_click`.",
+                    "type": "string",
+                    "enum": ["left_click", "right_click", "double_click", "triple_click"],
+                },
+                "time": {
+                    "description": "The seconds to wait.",
+                    "type": "number",
+                },
+                "status": {
+                    "description": "The status of the task.",
+                    "type": "string",
+                    "enum": ["success", "failure"],
+                },
+            },
+            "required": ["action"],
+            "type": "object",
+        },
+        "args_format": "Format the arguments as a JSON object.",
+    },
+}
+
+# Response format instructions, passed as system message content.
+# The chat template places this BEFORE the auto-generated tools section.
+QWEN3VL_RESPONSE_FORMAT = (
+    "Response format for every step:\n"
+    "1) Action: a short imperative describing what to do in the UI.\n"
+    "2) A single <tool_call>...</tool_call> block containing only the JSON: "
+    '{"name": <function-name>, "arguments": <args-json-object>}.\n\n'
+    "Rules:\n"
+    "- Output exactly in the order: Action, <tool_call>.\n"
+    "- Be brief: one sentence for Action.\n"
+    "- Do not output anything else outside those parts.\n"
+    "- If finishing, use action=terminate in the tool call."
+)
+
+qwen3vl_instruction_template = (
+    "Please generate the next move according to the UI screenshot, "
+    "instruction and previous actions.\n\n"
+    "Instruction: {instruction}\n\n"
+    "Previous actions:\nNone"
+)
+
+
+def qwen3vl_build_prompt(task_description: str) -> str:
+    """Build the user instruction for Qwen3-VL format.
+
+    The tool definitions are injected by the chat template via the tools= parameter,
+    not embedded in this prompt. This returns only the user instruction part.
+
+    Args:
+        task_description: Task instruction text.
+
+    Returns:
+        Formatted user instruction string.
+    """
+    return qwen3vl_instruction_template.format(instruction=task_description)

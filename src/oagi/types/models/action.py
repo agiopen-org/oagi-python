@@ -17,6 +17,8 @@ class ActionType(str, Enum):
     LEFT_DOUBLE = "left_double"
     LEFT_TRIPLE = "left_triple"
     RIGHT_SINGLE = "right_single"
+    MOUSE_MOVE = "mouse_move"
+    PRESS_CLICK = "press_click"
     DRAG = "drag"
     HOTKEY = "hotkey"
     TYPE = "type"
