@@ -66,6 +66,46 @@ class TestDragAction:
         assert result[1][1] is True
 
 
+class TestMouseMoveAction:
+    def test_mouse_move_generates_moveto(self, converter):
+        action = Action(type=ActionType.MOUSE_MOVE, argument="500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 1
+        assert "pyautogui.moveTo(" in cmds[0]
+
+
+class TestPressClickAction:
+    def test_press_click_generates_keydown_click_keyup(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="ctrl;left_click;500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert "pyautogui.keyDown('ctrl')" == cmds[0]
+        assert "pyautogui.click(" in cmds[1]
+        assert "pyautogui.keyUp('ctrl')" == cmds[2]
+
+    def test_press_click_right_click(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="shift;right_click;100, 200", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert "pyautogui.keyDown('shift')" == cmds[0]
+        assert "pyautogui.rightClick(" in cmds[1]
+        assert "pyautogui.keyUp('shift')" == cmds[2]
+
+    def test_press_click_multiple_modifiers(self, converter):
+        action = Action(type=ActionType.PRESS_CLICK, argument="ctrl+shift;left_click;500, 300", count=1)
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 5
+        assert "pyautogui.keyDown('ctrl')" == cmds[0]
+        assert "pyautogui.keyDown('shift')" == cmds[1]
+        assert "pyautogui.click(" in cmds[2]
+        assert "pyautogui.keyUp('shift')" == cmds[3]
+        assert "pyautogui.keyUp('ctrl')" == cmds[4]
+
+
 class TestHotkeyAction:
     def test_hotkey_conversion(self, converter):
         action = Action(type=ActionType.HOTKEY, argument="ctrl+c", count=1)
@@ -231,6 +271,55 @@ class TestMultipleActions:
         assert len(result) == 4
         # is_last only on the very last command
         assert [is_last for _, is_last in result] == [False, False, False, True]
+
+
+class TestStructuredActions:
+    """Test _convert_structured_action path (raw_arguments populated)."""
+
+    def test_structured_matches_string_path(self, converter):
+        """Structured and string paths produce identical output for all action types."""
+        cases = [
+            (ActionType.CLICK, "500, 300", {"action": "left_click", "coordinate": [500, 300]}),
+            (ActionType.LEFT_DOUBLE, "400, 250", {"action": "double_click", "coordinate": [400, 250]}),
+            (ActionType.RIGHT_SINGLE, "600, 400", {"action": "right_click", "coordinate": [600, 400]}),
+            (ActionType.MOUSE_MOVE, "500, 300", {"action": "mouse_move", "coordinate": [500, 300]}),
+            (ActionType.DRAG, "100, 100, 500, 300", {"action": "left_click_drag", "start_coordinate": [100, 100], "coordinate": [500, 300]}),
+            (ActionType.HOTKEY, "ctrl+c", {"action": "key", "keys": ["ctrl", "c"]}),
+            (ActionType.TYPE, "Hello World", {"action": "type", "text": "Hello World"}),
+            (ActionType.SCROLL, "500, 300, up", {"action": "scroll", "coordinate": [500, 300], "direction": "up"}),
+            (ActionType.WAIT, "3.0", {"action": "wait", "time": 3.0}),
+            (ActionType.FINISH, "", {"action": "terminate", "status": "success"}),
+            (ActionType.FAIL, "", {"action": "terminate", "status": "failure"}),
+        ]
+        for action_type, argument, raw_args in cases:
+            string_action = Action(type=action_type, argument=argument)
+            structured_action = Action(type=action_type, argument=argument, raw_arguments=raw_args)
+            string_result = _cmds(converter([string_action]))
+            structured_result = _cmds(converter([structured_action]))
+            assert string_result == structured_result, (
+                f"Mismatch for {action_type.value}: string={string_result} structured={structured_result}"
+            )
+
+    def test_press_click_structured(self, converter):
+        """press_click not in equivalence test (unique arg format), test independently."""
+        action = Action(
+            type=ActionType.PRESS_CLICK, argument="ctrl;left_click;500, 300",
+            raw_arguments={"action": "press_click", "keys": ["ctrl"], "click_type": "left_click", "coordinate": [500, 300]},
+        )
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert cmds[0] == "pyautogui.keyDown('ctrl')"
+        assert "pyautogui.click(" in cmds[1]
+        assert cmds[2] == "pyautogui.keyUp('ctrl')"
+
+    def test_no_raw_arguments_uses_string_path(self, converter):
+        """When raw_arguments is None, the text string parsing path is used."""
+        action = Action(type=ActionType.CLICK, argument="500, 300")
+        assert action.raw_arguments is None
+        result = converter([action])
+        cmds = _cmds(result)
+        assert cmds == ["pyautogui.click(x=960, y=324)"]
 
 
 class TestCoordinateValidation:

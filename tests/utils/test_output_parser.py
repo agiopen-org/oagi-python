@@ -10,6 +10,7 @@ import pytest
 
 from oagi.types import ActionType, Step
 from oagi.utils.output_parser import _parse_action, _split_actions, parse_raw_output
+from oagi.utils.prompt_builder import build_prompt
 
 
 class TestParseRawOutput:
@@ -326,3 +327,148 @@ class TestEdgeCases:
 
         assert step.stop is True
         assert len(step.actions) == 2
+
+
+class TestOutputMode:
+    """Test output_mode parameter in parse_raw_output."""
+
+    JSON_CLICK = (
+        '<tool_call>\n{"name": "computer_use", '
+        '"arguments": {"action": "left_click", "coordinate": [500, 300]}}\n</tool_call>'
+    )
+    TEXT_CLICK = "<|think_start|>Click<|think_end|>\n<|action_start|>click(500, 300)<|action_end|>"
+
+    def test_text_mode_parses_text(self):
+        step = parse_raw_output(self.TEXT_CLICK, output_mode="text")
+        assert len(step.actions) == 1
+        assert step.actions[0].type == ActionType.CLICK
+
+    def test_text_mode_ignores_json(self):
+        step = parse_raw_output(self.JSON_CLICK, output_mode="text")
+        assert step.actions == []
+
+    def test_json_mode_parses_json(self):
+        step = parse_raw_output(self.JSON_CLICK, output_mode="json")
+        assert len(step.actions) == 1
+        assert step.actions[0].type == ActionType.CLICK
+
+    def test_json_mode_click(self):
+        raw = (
+            '<think>reasoning</think>\nAction: click button\n'
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "left_click", "coordinate": [100, 200]}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert step.reason == "reasoning"
+        assert len(step.actions) == 1
+        assert step.actions[0].type == ActionType.CLICK
+        assert step.actions[0].argument == "100, 200"
+
+    def test_json_mode_terminate_success(self):
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "terminate", "status": "success"}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert len(step.actions) == 1
+        assert step.actions[0].type == ActionType.FINISH
+        assert step.stop is True
+
+    def test_json_mode_terminate_failure(self):
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "terminate", "status": "failure"}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert step.actions[0].type == ActionType.FAIL
+        assert step.stop is True
+
+    def test_json_mode_mouse_move(self):
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "mouse_move", "coordinate": [200, 100]}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert step.actions[0].type == ActionType.MOUSE_MOVE
+
+    def test_json_mode_press_click(self):
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "press_click", "keys": ["ctrl"], '
+            '"click_type": "left_click", "coordinate": [500, 300]}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert step.actions[0].type == ActionType.PRESS_CLICK
+        assert "ctrl" in step.actions[0].argument
+
+    def test_json_mode_raw_arguments_populated(self):
+        """JSON-mode parsed actions should have raw_arguments filled."""
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "left_click", "coordinate": [500, 300]}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="json")
+        assert len(step.actions) == 1
+        assert step.actions[0].raw_arguments is not None
+        assert step.actions[0].raw_arguments["coordinate"] == [500, 300]
+
+    def test_json_mode_raw_arguments_all_action_types(self):
+        """All JSON-mode action types should populate raw_arguments."""
+        cases = [
+            ("left_click", {"action": "left_click", "coordinate": [100, 200]}),
+            ("right_click", {"action": "right_click", "coordinate": [100, 200]}),
+            ("double_click", {"action": "double_click", "coordinate": [100, 200]}),
+            ("triple_click", {"action": "triple_click", "coordinate": [100, 200]}),
+            ("mouse_move", {"action": "mouse_move", "coordinate": [100, 200]}),
+            ("key", {"action": "key", "keys": ["ctrl", "c"]}),
+            ("type", {"action": "type", "text": "hello"}),
+            ("scroll", {"action": "scroll", "coordinate": [500, 300], "direction": "up"}),
+            ("wait", {"action": "wait", "time": 2.0}),
+            ("terminate", {"action": "terminate", "status": "success"}),
+            ("left_click_drag", {"action": "left_click_drag", "start_coordinate": [100, 100], "coordinate": [500, 300]}),
+            ("press_click", {"action": "press_click", "keys": ["ctrl"], "click_type": "left_click", "coordinate": [500, 300]}),
+        ]
+        import json
+        for action_name, arguments in cases:
+            raw = (
+                f'<tool_call>\n{json.dumps({"name": "computer_use", "arguments": arguments})}\n</tool_call>'
+            )
+            step = parse_raw_output(raw, output_mode="json")
+            assert len(step.actions) >= 1, f"No actions parsed for {action_name}"
+            for a in step.actions:
+                assert a.raw_arguments is not None, f"raw_arguments is None for {action_name}"
+
+    def test_text_mode_no_raw_arguments(self):
+        """Text-mode parsed actions should have raw_arguments=None."""
+        raw = "<|think_start|>Click<|think_end|>\n<|action_start|>click(500, 300)<|action_end|>"
+        step = parse_raw_output(raw, output_mode="text")
+        assert len(step.actions) == 1
+        assert step.actions[0].raw_arguments is None
+
+    def test_json_mode_malformed_json(self):
+        raw = "<tool_call>\nnot valid json\n</tool_call>"
+        step = parse_raw_output(raw, output_mode="json")
+        assert step.actions == []
+
+    def test_default_is_text(self):
+        step = parse_raw_output(self.TEXT_CLICK)
+        assert len(step.actions) == 1
+        assert step.actions[0].type == ActionType.CLICK
+
+
+class TestPromptMode:
+    """Test output_mode parameter in build_prompt."""
+
+    def test_text_prompt(self):
+        prompt = build_prompt("Open Firefox", output_mode="text")
+        assert "<|think_start|>" in prompt
+        assert "Open Firefox" in prompt
+
+    def test_json_prompt(self):
+        prompt = build_prompt("Open Firefox", output_mode="json")
+        assert "Instruction: Open Firefox" in prompt
+        assert "<|think_start|>" not in prompt
+
+    def test_default_is_text(self):
+        prompt = build_prompt("Open Firefox")
+        assert "<|think_start|>" in prompt

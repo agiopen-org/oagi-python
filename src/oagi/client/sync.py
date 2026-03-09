@@ -95,6 +95,7 @@ class SyncClient(BaseClient[httpx.Client]):
         messages: list,
         temperature: float | None = None,
         task_id: str | None = None,
+        output_mode: str = "text",
     ) -> tuple[Step, str, Usage | None]:
         """
         Call OpenAI-compatible /v1/chat/completions endpoint.
@@ -104,6 +105,7 @@ class SyncClient(BaseClient[httpx.Client]):
             messages: Full message history (OpenAI-compatible format)
             temperature: Sampling temperature (0.0-2.0)
             task_id: Optional task ID for multi-turn conversations
+            output_mode: Output mode ("text", "json")
 
         Returns:
             Tuple of (Step, raw_output, Usage)
@@ -116,7 +118,7 @@ class SyncClient(BaseClient[httpx.Client]):
             model, messages, temperature, task_id
         )
         response = self.openai_client.chat.completions.create(**kwargs)
-        return self._parse_chat_completion_response(response)
+        return self._parse_chat_completion_response(response, output_mode=output_mode)
 
     def get_s3_presigned_url(
         self,

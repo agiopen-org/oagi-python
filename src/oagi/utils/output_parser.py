@@ -7,23 +7,41 @@
 # -----------------------------------------------------------------------------
 
 import re
+from typing import Literal
 
 from ..types.models.action import Action, ActionType
 from ..types.models.step import Step
 
 
-def parse_raw_output(raw_output: str) -> Step:
+def parse_raw_output(
+    raw_output: str,
+    output_mode: Literal["json", "text"] = "text",
+) -> Step:
     """Parse raw LLM output into structured Step format.
+
+    Args:
+        raw_output: Raw text output from the LLM
+        output_mode: Output mode to use.
+            - "text": Text-based tag format (<|think_start|>...<|action_start|>...)
+            - "json": JSON tool_call format (<tool_call>...</tool_call>)
+
+    Returns:
+        Step object with parsed reasoning and actions
+    """
+    if output_mode == "json":
+        from .json_parser import parse_json_output
+        return parse_json_output(raw_output)
+
+    # Default: text
+    return _parse_text_output(raw_output)
+
+
+def _parse_text_output(raw_output: str) -> Step:
+    """Parse text-based OAGI tag format output.
 
     Expected format:
     <|think_start|> reasoning text <|think_end|>
     <|action_start|> action1(args) & action2(args) & ... <|action_end|>
-
-    Args:
-        raw_output: Raw text output from the LLM
-
-    Returns:
-        Step object with parsed reasoning and actions
     """
     # Extract reasoning/thinking
     think_pattern = r"<\|think_start\|>(.*?)<\|think_end\|>"

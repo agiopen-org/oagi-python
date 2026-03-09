@@ -17,6 +17,8 @@ class ActionType(str, Enum):
     LEFT_DOUBLE = "left_double"
     LEFT_TRIPLE = "left_triple"
     RIGHT_SINGLE = "right_single"
+    MOUSE_MOVE = "mouse_move"
+    PRESS_CLICK = "press_click"
     DRAG = "drag"
     HOTKEY = "hotkey"
     TYPE = "type"
@@ -32,6 +34,11 @@ class Action(BaseModel):
     argument: str = Field(..., description="Action argument in the specified format")
     count: int | None = Field(
         default=1, ge=1, description="Number of times to repeat the action"
+    )
+    raw_arguments: dict | None = Field(
+        default=None,
+        description="Original structured arguments from model output (e.g., Qwen3-VL JSON). "
+        "When present, converters can use this directly instead of re-parsing the argument string.",
     )
 
 

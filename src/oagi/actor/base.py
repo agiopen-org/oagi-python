@@ -30,11 +30,13 @@ class BaseActor:
         base_url: str | None,
         model: str,
         temperature: float | None,
+        output_mode: str = "text",
     ):
         self.task_id: str = uuid4().hex  # Client-side generated UUID
         self.task_description: str | None = None
         self.model = model
         self.temperature = temperature
+        self.output_mode = output_mode
         self.message_history: list = []  # OpenAI-compatible message history
         self.max_steps: int = DEFAULT_MAX_STEPS
         self.current_step: int = 0  # Current step counter
@@ -182,7 +184,7 @@ class BaseActor:
     def _build_step_prompt(self) -> str | None:
         """Build prompt for first message only."""
         if len(self.message_history) == 0:
-            return build_prompt(self.task_description)
+            return build_prompt(self.task_description, output_mode=self.output_mode)
         return None
 
     def _log_step_completion(self, step: Step, prefix: str = "") -> None:

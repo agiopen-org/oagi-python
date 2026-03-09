@@ -161,6 +161,29 @@ class PyautoguiActionHandler:
                 self._move_and_wait(x, y)
                 pyautogui.rightClick()
 
+            case ActionType.MOUSE_MOVE:
+                x, y = self._parse_coords(arg)
+                pyautogui.moveTo(x, y)
+
+            case ActionType.PRESS_CLICK:
+                # Format: "modifier_keys;click_type;x, y"
+                parts = arg.split(";")
+                modifier_str, click_type, coord_str = parts[0], parts[1], parts[2]
+                x, y = self._parse_coords(coord_str.strip())
+                modifiers = [self._normalize_key(k) for k in modifier_str.split("+") if k]
+                for mod in modifiers:
+                    pyautogui.keyDown(mod)
+                self._move_and_wait(x, y)
+                click_map = {
+                    "left_click": pyautogui.click,
+                    "right_click": pyautogui.rightClick,
+                    "double_click": pyautogui.doubleClick,
+                    "triple_click": pyautogui.tripleClick,
+                }
+                click_map.get(click_type, pyautogui.click)()
+                for mod in reversed(modifiers):
+                    pyautogui.keyUp(mod)
+
             case ActionType.DRAG:
                 x1, y1, x2, y2 = self._parse_drag_coords(arg)
                 pyautogui.moveTo(x1, y1)
