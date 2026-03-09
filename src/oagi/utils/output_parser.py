@@ -29,8 +29,8 @@ def parse_raw_output(
         Step object with parsed reasoning and actions
     """
     if output_mode == "json":
-        from .qwen3vl_parser import parse_qwen3vl_output
-        return parse_qwen3vl_output(raw_output)
+        from .json_parser import parse_json_output
+        return parse_json_output(raw_output)
 
     # Default: text
     return _parse_text_output(raw_output)

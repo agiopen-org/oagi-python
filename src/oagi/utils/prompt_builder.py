@@ -47,15 +47,15 @@ def build_prompt(
         The formatted prompt string
     """
     if output_mode == "json":
-        return qwen3vl_build_prompt(task_description)
+        return json_build_prompt(task_description)
     return instruction_template.format(instruction=task_description)
 
 
 # ============================================================================
-# Qwen3-VL prompt builder
+# JSON mode prompt builder
 # ============================================================================
 
-# Tool definition for Qwen3-VL tool calling.
+# Tool definition for JSON tool calling.
 # Passed to apply_chat_template(tools=[COMPUTER_USE_TOOL]) — the chat template
 # auto-generates the "# Tools" system prompt from this dict.
 COMPUTER_USE_TOOL = {
@@ -144,7 +144,7 @@ COMPUTER_USE_TOOL = {
 
 # Response format instructions, passed as system message content.
 # The chat template places this BEFORE the auto-generated tools section.
-QWEN3VL_RESPONSE_FORMAT = (
+JSON_RESPONSE_FORMAT = (
     "Response format for every step:\n"
     "1) Action: a short imperative describing what to do in the UI.\n"
     "2) A single <tool_call>...</tool_call> block containing only the JSON: "
@@ -156,7 +156,7 @@ QWEN3VL_RESPONSE_FORMAT = (
     "- If finishing, use action=terminate in the tool call."
 )
 
-qwen3vl_instruction_template = (
+json_instruction_template = (
     "Please generate the next move according to the UI screenshot, "
     "instruction and previous actions.\n\n"
     "Instruction: {instruction}\n\n"
@@ -164,8 +164,8 @@ qwen3vl_instruction_template = (
 )
 
 
-def qwen3vl_build_prompt(task_description: str) -> str:
-    """Build the user instruction for Qwen3-VL format.
+def json_build_prompt(task_description: str) -> str:
+    """Build the user instruction for JSON tool_call format.
 
     The tool definitions are injected by the chat template via the tools= parameter,
     not embedded in this prompt. This returns only the user instruction part.
@@ -176,4 +176,4 @@ def qwen3vl_build_prompt(task_description: str) -> str:
     Returns:
         Formatted user instruction string.
     """
-    return qwen3vl_instruction_template.format(instruction=task_description)
+    return json_instruction_template.format(instruction=task_description)

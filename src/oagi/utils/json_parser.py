@@ -11,8 +11,8 @@ import re
 
 from oagi.types import Action, ActionType, Step
 
-# Mapping from Qwen3-VL action names to OAGI ActionType
-_QWEN3VL_ACTION_MAP = {
+# Mapping from JSON tool_call action names to OAGI ActionType
+_JSON_ACTION_MAP = {
     "left_click": ActionType.CLICK,
     "right_click": ActionType.RIGHT_SINGLE,
     "double_click": ActionType.LEFT_DOUBLE,
@@ -28,13 +28,13 @@ _QWEN3VL_ACTION_MAP = {
 }
 
 
-def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
-    """Convert a Qwen3-VL action JSON to a list of OAGI Action objects.
+def _json_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
+    """Convert a JSON tool_call action to a list of OAGI Action objects.
 
-    Some Qwen3-VL actions (e.g., press_click) decompose into multiple OAGI actions.
+    Some actions (e.g., press_click) decompose into multiple OAGI actions.
 
     Args:
-        action_name: Qwen3-VL action name (e.g., 'left_click', 'key', 'type')
+        action_name: Action name (e.g., 'left_click', 'key', 'type')
         arguments: JSON arguments dict from tool_call
 
     Returns:
@@ -49,9 +49,9 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
         action_type = ActionType.FAIL if status == "failure" else ActionType.FINISH
         return [Action(type=action_type, argument="", raw_arguments=arguments)]
 
-    action_type = _QWEN3VL_ACTION_MAP.get(action_name)
+    action_type = _JSON_ACTION_MAP.get(action_name)
     if action_type is None:
-        raise ValueError(f"Unknown Qwen3-VL action: {action_name}")
+        raise ValueError(f"Unknown JSON action: {action_name}")
 
     # Build OAGI-compatible argument string
     if action_name in ("left_click", "right_click", "double_click", "triple_click"):
@@ -87,7 +87,7 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
 
     if action_name == "scroll":
         coord = arguments.get("coordinate", [0, 0])
-        # Direction from arguments; Qwen3-VL scroll spec uses "direction" field
+        # Direction from arguments; scroll spec uses "direction" field
         # which maps to up/down/left/right, but OAGI only supports up/down
         direction = arguments.get("direction", "down")
         if direction not in ("up", "down"):
@@ -112,11 +112,11 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
         argument = f"{modifier_str};{click_type};{coord[0]}, {coord[1]}"
         return [Action(type=ActionType.PRESS_CLICK, argument=argument, raw_arguments=arguments)]
 
-    raise ValueError(f"Unhandled Qwen3-VL action: {action_name}")
+    raise ValueError(f"Unhandled JSON action: {action_name}")
 
 
-def parse_qwen3vl_output(raw_output: str) -> Step:
-    """Parse Qwen3-VL model output with JSON tool_call format into OAGI Step.
+def parse_json_output(raw_output: str) -> Step:
+    """Parse JSON tool_call model output into OAGI Step.
 
     Expected format:
         <think>reasoning text</think>
@@ -126,7 +126,7 @@ def parse_qwen3vl_output(raw_output: str) -> Step:
         </tool_call>
 
     Args:
-        raw_output: Raw text output from Qwen3-VL model.
+        raw_output: Raw text output from the model.
 
     Returns:
         OAGI Step object with parsed reasoning and actions.
@@ -156,7 +156,7 @@ def parse_qwen3vl_output(raw_output: str) -> Step:
         action_name = arguments.get("action", "")
 
         try:
-            oagi_actions = _qwen3vl_action_to_oagi(action_name, arguments)
+            oagi_actions = _json_action_to_oagi(action_name, arguments)
             actions.extend(oagi_actions)
             for a in oagi_actions:
                 if a.type in (ActionType.FINISH, ActionType.FAIL):

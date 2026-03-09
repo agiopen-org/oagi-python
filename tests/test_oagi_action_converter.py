@@ -276,121 +276,6 @@ class TestMultipleActions:
 class TestStructuredActions:
     """Test _convert_structured_action path (raw_arguments populated)."""
 
-    def test_click_structured(self, converter):
-        action = Action(
-            type=ActionType.CLICK, argument="500, 300",
-            raw_arguments={"action": "left_click", "coordinate": [500, 300]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert cmds == ["pyautogui.click(x=960, y=324)"]
-
-    def test_double_click_structured(self, converter):
-        action = Action(
-            type=ActionType.LEFT_DOUBLE, argument="400, 250",
-            raw_arguments={"action": "double_click", "coordinate": [400, 250]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert cmds == ["pyautogui.doubleClick(x=768, y=270)"]
-
-    def test_right_click_structured(self, converter):
-        action = Action(
-            type=ActionType.RIGHT_SINGLE, argument="600, 400",
-            raw_arguments={"action": "right_click", "coordinate": [600, 400]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert cmds == ["pyautogui.rightClick(x=1152, y=432)"]
-
-    def test_mouse_move_structured(self, converter):
-        action = Action(
-            type=ActionType.MOUSE_MOVE, argument="500, 300",
-            raw_arguments={"action": "mouse_move", "coordinate": [500, 300]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert cmds == ["pyautogui.moveTo(960, 324)"]
-
-    def test_drag_structured(self, converter):
-        action = Action(
-            type=ActionType.DRAG, argument="100, 100, 500, 300",
-            raw_arguments={"action": "left_click_drag", "start_coordinate": [100, 100], "coordinate": [500, 300]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert len(cmds) == 2
-        assert "pyautogui.moveTo(192, 108)" == cmds[0]
-        assert "pyautogui.dragTo(960, 324, duration=0.5)" == cmds[1]
-
-    def test_hotkey_structured(self, converter):
-        action = Action(
-            type=ActionType.HOTKEY, argument="ctrl+c",
-            raw_arguments={"action": "key", "keys": ["ctrl", "c"]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert len(cmds) == 1
-        assert "pyautogui.hotkey('ctrl', 'c', interval=0.1)" in cmds[0]
-
-    def test_type_structured(self, converter):
-        action = Action(
-            type=ActionType.TYPE, argument="Hello World",
-            raw_arguments={"action": "type", "text": "Hello World"},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert len(cmds) == 1
-        assert "Hello World" in cmds[0]
-
-    def test_scroll_structured(self, converter):
-        action = Action(
-            type=ActionType.SCROLL, argument="500, 300, up",
-            raw_arguments={"action": "scroll", "coordinate": [500, 300], "direction": "up"},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert len(cmds) == 2
-        assert "pyautogui.moveTo(960, 324)" in cmds[0]
-        assert "pyautogui.scroll(2)" in cmds[1]
-
-    def test_wait_structured(self, converter):
-        action = Action(
-            type=ActionType.WAIT, argument="3.0",
-            raw_arguments={"action": "wait", "time": 3.0},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert cmds == ["WAIT(3.0)"]
-
-    def test_finish_structured(self, converter):
-        action = Action(
-            type=ActionType.FINISH, argument="",
-            raw_arguments={"action": "terminate", "status": "success"},
-        )
-        result = converter([action])
-        assert result[0][0] == "DONE"
-
-    def test_fail_structured(self, converter):
-        action = Action(
-            type=ActionType.FAIL, argument="",
-            raw_arguments={"action": "terminate", "status": "failure"},
-        )
-        result = converter([action])
-        assert result[0][0] == "FAIL"
-
-    def test_press_click_structured(self, converter):
-        action = Action(
-            type=ActionType.PRESS_CLICK, argument="ctrl;left_click;500, 300",
-            raw_arguments={"action": "press_click", "keys": ["ctrl"], "click_type": "left_click", "coordinate": [500, 300]},
-        )
-        result = converter([action])
-        cmds = _cmds(result)
-        assert len(cmds) == 3
-        assert cmds[0] == "pyautogui.keyDown('ctrl')"
-        assert "pyautogui.click(" in cmds[1]
-        assert cmds[2] == "pyautogui.keyUp('ctrl')"
-
     def test_structured_matches_string_path(self, converter):
         """Structured and string paths produce identical output for all action types."""
         cases = [
@@ -414,6 +299,19 @@ class TestStructuredActions:
             assert string_result == structured_result, (
                 f"Mismatch for {action_type.value}: string={string_result} structured={structured_result}"
             )
+
+    def test_press_click_structured(self, converter):
+        """press_click not in equivalence test (unique arg format), test independently."""
+        action = Action(
+            type=ActionType.PRESS_CLICK, argument="ctrl;left_click;500, 300",
+            raw_arguments={"action": "press_click", "keys": ["ctrl"], "click_type": "left_click", "coordinate": [500, 300]},
+        )
+        result = converter([action])
+        cmds = _cmds(result)
+        assert len(cmds) == 3
+        assert cmds[0] == "pyautogui.keyDown('ctrl')"
+        assert "pyautogui.click(" in cmds[1]
+        assert cmds[2] == "pyautogui.keyUp('ctrl')"
 
     def test_no_raw_arguments_uses_string_path(self, converter):
         """When raw_arguments is None, the text string parsing path is used."""
