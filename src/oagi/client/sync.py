@@ -95,7 +95,7 @@ class SyncClient(BaseClient[httpx.Client]):
         messages: list,
         temperature: float | None = None,
         task_id: str | None = None,
-        output_mode: str = "legacy",
+        output_mode: str = "text",
     ) -> tuple[Step, str, Usage | None]:
         """
         Call OpenAI-compatible /v1/chat/completions endpoint.
@@ -105,7 +105,7 @@ class SyncClient(BaseClient[httpx.Client]):
             messages: Full message history (OpenAI-compatible format)
             temperature: Sampling temperature (0.0-2.0)
             task_id: Optional task ID for multi-turn conversations
-            output_mode: Output mode ("legacy", "qwen3", "auto")
+            output_mode: Output mode ("text", "json")
 
         Returns:
             Tuple of (Step, raw_output, Usage)

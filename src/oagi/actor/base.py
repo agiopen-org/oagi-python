@@ -30,7 +30,7 @@ class BaseActor:
         base_url: str | None,
         model: str,
         temperature: float | None,
-        output_mode: str = "legacy",
+        output_mode: str = "text",
     ):
         self.task_id: str = uuid4().hex  # Client-side generated UUID
         self.task_description: str | None = None

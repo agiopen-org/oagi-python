@@ -416,7 +416,7 @@ class TestStructuredActions:
             )
 
     def test_no_raw_arguments_uses_string_path(self, converter):
-        """When raw_arguments is None, the legacy string parsing path is used."""
+        """When raw_arguments is None, the text string parsing path is used."""
         action = Action(type=ActionType.CLICK, argument="500, 300")
         assert action.raw_arguments is None
         result = converter([action])

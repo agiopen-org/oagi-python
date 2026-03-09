@@ -113,7 +113,7 @@ class BaseClient(Generic[HttpClientT]):
         return kwargs
 
     def _parse_chat_completion_response(
-        self, response, output_mode: str = "legacy",
+        self, response, output_mode: str = "text",
     ) -> tuple[Step, str, Usage | None]:
         """Extract and parse OpenAI chat completion response, and log success.
 
@@ -121,7 +121,7 @@ class BaseClient(Generic[HttpClientT]):
 
         Args:
             response: OpenAI ChatCompletion response object
-            output_mode: Output mode ("legacy", "qwen3", "auto")
+            output_mode: Output mode ("text", "json")
 
         Returns:
             Tuple of (Step, raw_output, Usage)

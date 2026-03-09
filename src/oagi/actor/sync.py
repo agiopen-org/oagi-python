@@ -26,7 +26,7 @@ class Actor(BaseActor):
         base_url: str | None = None,
         model: str = MODEL_ACTOR,
         temperature: float | None = None,
-        output_mode: str = "legacy",
+        output_mode: str = "text",
     ):
         super().__init__(api_key, base_url, model, temperature, output_mode)
         self.client = SyncClient(base_url=base_url, api_key=api_key)
@@ -108,7 +108,7 @@ class Task(Actor):
         base_url: str | None = None,
         model: str = MODEL_ACTOR,
         temperature: float | None = None,
-        output_mode: str = "legacy",
+        output_mode: str = "text",
     ):
         warnings.warn(
             "Task is deprecated and will be removed in a future version. "
