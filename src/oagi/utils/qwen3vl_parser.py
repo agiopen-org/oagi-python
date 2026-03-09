@@ -47,7 +47,7 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
     if action_name == "terminate":
         status = arguments.get("status", "success")
         action_type = ActionType.FAIL if status == "failure" else ActionType.FINISH
-        return [Action(type=action_type, argument="")]
+        return [Action(type=action_type, argument="", raw_arguments=arguments)]
 
     action_type = _QWEN3VL_ACTION_MAP.get(action_name)
     if action_type is None:
@@ -57,12 +57,12 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
     if action_name in ("left_click", "right_click", "double_click", "triple_click"):
         coord = arguments.get("coordinate", [0, 0])
         argument = f"{coord[0]}, {coord[1]}"
-        return [Action(type=action_type, argument=argument)]
+        return [Action(type=action_type, argument=argument, raw_arguments=arguments)]
 
     if action_name == "mouse_move":
         coord = arguments.get("coordinate", [0, 0])
         argument = f"{coord[0]}, {coord[1]}"
-        return [Action(type=ActionType.MOUSE_MOVE, argument=argument)]
+        return [Action(type=ActionType.MOUSE_MOVE, argument=argument, raw_arguments=arguments)]
 
     if action_name == "left_click_drag":
         # Drag from start_coordinate to coordinate
@@ -73,17 +73,17 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
             # Only target coordinate provided - use (0,0) as fallback start
             start_coord = [0, 0]
         argument = f"{start_coord[0]}, {start_coord[1]}, {end_coord[0]}, {end_coord[1]}"
-        return [Action(type=action_type, argument=argument)]
+        return [Action(type=action_type, argument=argument, raw_arguments=arguments)]
 
     if action_name == "key":
         keys = arguments.get("keys", [])
         argument = "+".join(keys)
         count = arguments.get("count", 1)
-        return [Action(type=action_type, argument=argument, count=count)]
+        return [Action(type=action_type, argument=argument, count=count, raw_arguments=arguments)]
 
     if action_name == "type":
         text = arguments.get("text", "")
-        return [Action(type=ActionType.TYPE, argument=text)]
+        return [Action(type=ActionType.TYPE, argument=text, raw_arguments=arguments)]
 
     if action_name == "scroll":
         coord = arguments.get("coordinate", [0, 0])
@@ -95,11 +95,11 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
         count = arguments.get("count", 1)
         # OAGI scroll format: "x, y, direction" (3 parts), count on Action.count
         argument = f"{coord[0]}, {coord[1]}, {direction}"
-        return [Action(type=action_type, argument=argument, count=count)]
+        return [Action(type=action_type, argument=argument, count=count, raw_arguments=arguments)]
 
     if action_name == "wait":
         time_val = arguments.get("time", 1.0)
-        return [Action(type=ActionType.WAIT, argument=str(time_val))]
+        return [Action(type=ActionType.WAIT, argument=str(time_val), raw_arguments=arguments)]
 
     if action_name == "press_click":
         # Modifier + click: encoded as single PRESS_CLICK action
@@ -110,7 +110,7 @@ def _qwen3vl_action_to_oagi(action_name: str, arguments: dict) -> list[Action]:
         coord = arguments.get("coordinate", [0, 0])
         modifier_str = "+".join(keys)
         argument = f"{modifier_str};{click_type};{coord[0]}, {coord[1]}"
-        return [Action(type=ActionType.PRESS_CLICK, argument=argument)]
+        return [Action(type=ActionType.PRESS_CLICK, argument=argument, raw_arguments=arguments)]
 
     raise ValueError(f"Unhandled Qwen3-VL action: {action_name}")
 

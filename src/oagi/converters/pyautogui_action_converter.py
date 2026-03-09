@@ -365,7 +365,124 @@ class PyautoguiActionConvertor:
 
         return keys
 
+    def _convert_structured_action(self, action: Any) -> list[str]:
+        """Convert action using raw_arguments dict directly, skipping string parsing."""
+        action_type = action.type.value
+        args = action.raw_arguments
+
+        drag_duration = self.pyautogui_config.drag_duration
+        scroll_default = self.pyautogui_config.scroll_amount
+        wait_default = self.pyautogui_config.wait_duration
+
+        if action_type in (
+            ActionType.CLICK.value,
+            ActionType.LEFT_DOUBLE.value,
+            ActionType.LEFT_TRIPLE.value,
+            ActionType.RIGHT_SINGLE.value,
+            ActionType.MOUSE_MOVE.value,
+        ):
+            coord = args.get("coordinate", [0, 0])
+            x, y = self._denormalize_coords(float(coord[0]), float(coord[1]))
+            cmd_map = {
+                ActionType.CLICK.value: f"pyautogui.click(x={x}, y={y})",
+                ActionType.LEFT_DOUBLE.value: f"pyautogui.doubleClick(x={x}, y={y})",
+                ActionType.LEFT_TRIPLE.value: f"pyautogui.tripleClick(x={x}, y={y})",
+                ActionType.RIGHT_SINGLE.value: f"pyautogui.rightClick(x={x}, y={y})",
+                ActionType.MOUSE_MOVE.value: f"pyautogui.moveTo({x}, {y})",
+            }
+            return [cmd_map[action_type]]
+
+        if action_type == ActionType.DRAG.value:
+            start_coord = args.get("start_coordinate", args.get("coordinate", [0, 0]))
+            end_coord = args.get("coordinate", [0, 0])
+            sx, sy = self._denormalize_coords(float(start_coord[0]), float(start_coord[1]))
+            ex, ey = self._denormalize_coords(float(end_coord[0]), float(end_coord[1]))
+            return [
+                f"pyautogui.moveTo({sx}, {sy})",
+                f"pyautogui.dragTo({ex}, {ey}, duration={drag_duration})",
+            ]
+
+        if action_type == ActionType.PRESS_CLICK.value:
+            keys = args.get("keys", [])
+            click_type = args.get("click_type", "left_click")
+            coord = args.get("coordinate", [0, 0])
+            x, y = self._denormalize_coords(float(coord[0]), float(coord[1]))
+            modifiers = [self._normalize_key(k) for k in keys]
+            click_func_map = {
+                "left_click": f"pyautogui.click(x={x}, y={y})",
+                "right_click": f"pyautogui.rightClick(x={x}, y={y})",
+                "double_click": f"pyautogui.doubleClick(x={x}, y={y})",
+                "triple_click": f"pyautogui.tripleClick(x={x}, y={y})",
+            }
+            click_cmd = click_func_map.get(click_type, f"pyautogui.click(x={x}, y={y})")
+            cmds = [f"pyautogui.keyDown({k!r})" for k in modifiers]
+            cmds.append(click_cmd)
+            cmds.extend(f"pyautogui.keyUp({k!r})" for k in reversed(modifiers))
+            return cmds
+
+        if action_type == ActionType.HOTKEY.value:
+            keys = [self._normalize_key(k) for k in args.get("keys", [])]
+            self._validate_keys(keys)
+            valid_keys = [k for k in keys if k]
+            if not valid_keys:
+                raise ValueError(
+                    f"Invalid hotkey: empty or invalid keys in raw_arguments"
+                )
+            if len(valid_keys) == 1 and valid_keys[0] == "capslock":
+                if self.caps_manager.should_use_system_capslock():
+                    hotkey_interval = self.pyautogui_config.hotkey_interval
+                    return [f"pyautogui.hotkey('capslock', interval={hotkey_interval})"]
+                else:
+                    self.caps_manager.toggle()
+                    return []
+            else:
+                keys_str = ", ".join(repr(k) for k in valid_keys)
+                hotkey_interval = self.pyautogui_config.hotkey_interval
+                return [f"pyautogui.hotkey({keys_str}, interval={hotkey_interval})"]
+
+        if action_type == ActionType.TYPE.value:
+            text = args.get("text", "")
+            text = self.caps_manager.transform_text(text)
+            return [make_type_command(text)]
+
+        if action_type == ActionType.SCROLL.value:
+            coord = args.get("coordinate", [0, 0])
+            x, y = self._denormalize_coords(float(coord[0]), float(coord[1]))
+            direction = args.get("direction", "down")
+            if direction == "up":
+                amount = scroll_default
+            elif direction == "down":
+                amount = -scroll_default
+            else:
+                raise ValueError(
+                    f"Invalid scroll direction: '{direction}'. Expected 'up' or 'down'"
+                )
+            return [f"pyautogui.moveTo({x}, {y})", f"pyautogui.scroll({amount})"]
+
+        if action_type == ActionType.WAIT.value:
+            time_val = args.get("time", wait_default)
+            seconds = float(time_val)
+            return [f"WAIT({seconds})"]
+
+        if action_type == ActionType.FINISH.value:
+            self.logger.info("Task completion action -> DONE")
+            return ["DONE"]
+
+        if action_type == ActionType.FAIL.value:
+            self.logger.info("Task infeasible action -> FAIL")
+            return ["FAIL"]
+
+        if action_type == ActionType.CALL_USER.value:
+            self.logger.info("User intervention requested")
+            return []
+
+        raise ValueError(f"Unknown action type: '{action_type}'")
+
     def _convert_single_action(self, action: Any) -> list[str]:
+        # Use structured path when raw_arguments is available
+        if getattr(action, "raw_arguments", None) is not None:
+            return self._convert_structured_action(action)
+
         action_type = action.type.value
         argument = action.argument or ""
 

@@ -26,10 +26,9 @@ class AsyncActor(BaseActor):
         base_url: str | None = None,
         model: str = MODEL_ACTOR,
         temperature: float | None = None,
-        parser_mode: str = "legacy",
-        prompt_mode: str = "legacy",
+        output_mode: str = "legacy",
     ):
-        super().__init__(api_key, base_url, model, temperature, parser_mode, prompt_mode)
+        super().__init__(api_key, base_url, model, temperature, output_mode)
         self.client = AsyncClient(base_url=base_url, api_key=api_key)
         self.api_key = self.client.api_key
         self.base_url = self.client.base_url
@@ -77,7 +76,7 @@ class AsyncActor(BaseActor):
                 messages=self.message_history,
                 temperature=self._get_temperature(temperature),
                 task_id=self.task_id,
-                parser_mode=self.parser_mode,
+                output_mode=self.output_mode,
             )
 
             self._add_assistant_message_to_history(raw_output)
@@ -111,8 +110,7 @@ class AsyncTask(AsyncActor):
         base_url: str | None = None,
         model: str = MODEL_ACTOR,
         temperature: float | None = None,
-        parser_mode: str = "legacy",
-        prompt_mode: str = "legacy",
+        output_mode: str = "legacy",
     ):
         warnings.warn(
             "AsyncTask is deprecated and will be removed in a future version. "
@@ -120,4 +118,4 @@ class AsyncTask(AsyncActor):
             DeprecationWarning,
             stacklevel=2,
         )
-        super().__init__(api_key, base_url, model, temperature, parser_mode, prompt_mode)
+        super().__init__(api_key, base_url, model, temperature, output_mode)

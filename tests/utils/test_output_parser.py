@@ -329,8 +329,8 @@ class TestEdgeCases:
         assert len(step.actions) == 2
 
 
-class TestParserMode:
-    """Test parser_mode parameter in parse_raw_output."""
+class TestOutputMode:
+    """Test output_mode parameter in parse_raw_output."""
 
     QWEN3_CLICK = (
         '<tool_call>\n{"name": "computer_use", '
@@ -339,16 +339,16 @@ class TestParserMode:
     LEGACY_CLICK = "<|think_start|>Click<|think_end|>\n<|action_start|>click(500, 300)<|action_end|>"
 
     def test_legacy_mode_parses_legacy(self):
-        step = parse_raw_output(self.LEGACY_CLICK, parser_mode="legacy")
+        step = parse_raw_output(self.LEGACY_CLICK, output_mode="legacy")
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.CLICK
 
     def test_legacy_mode_ignores_qwen3(self):
-        step = parse_raw_output(self.QWEN3_CLICK, parser_mode="legacy")
+        step = parse_raw_output(self.QWEN3_CLICK, output_mode="legacy")
         assert step.actions == []
 
     def test_qwen3_mode_parses_qwen3(self):
-        step = parse_raw_output(self.QWEN3_CLICK, parser_mode="qwen3")
+        step = parse_raw_output(self.QWEN3_CLICK, output_mode="qwen3")
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.CLICK
 
@@ -358,7 +358,7 @@ class TestParserMode:
             '<tool_call>\n{"name": "computer_use", '
             '"arguments": {"action": "left_click", "coordinate": [100, 200]}}\n</tool_call>'
         )
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert step.reason == "reasoning"
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.CLICK
@@ -369,7 +369,7 @@ class TestParserMode:
             '<tool_call>\n{"name": "computer_use", '
             '"arguments": {"action": "terminate", "status": "success"}}\n</tool_call>'
         )
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.FINISH
         assert step.stop is True
@@ -379,7 +379,7 @@ class TestParserMode:
             '<tool_call>\n{"name": "computer_use", '
             '"arguments": {"action": "terminate", "status": "failure"}}\n</tool_call>'
         )
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert step.actions[0].type == ActionType.FAIL
         assert step.stop is True
 
@@ -388,7 +388,7 @@ class TestParserMode:
             '<tool_call>\n{"name": "computer_use", '
             '"arguments": {"action": "mouse_move", "coordinate": [200, 100]}}\n</tool_call>'
         )
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert step.actions[0].type == ActionType.MOUSE_MOVE
 
     def test_qwen3_mode_press_click(self):
@@ -397,22 +397,66 @@ class TestParserMode:
             '"arguments": {"action": "press_click", "keys": ["ctrl"], '
             '"click_type": "left_click", "coordinate": [500, 300]}}\n</tool_call>'
         )
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert step.actions[0].type == ActionType.PRESS_CLICK
         assert "ctrl" in step.actions[0].argument
 
+    def test_qwen3_mode_raw_arguments_populated(self):
+        """Qwen3-VL parsed actions should have raw_arguments filled."""
+        raw = (
+            '<tool_call>\n{"name": "computer_use", '
+            '"arguments": {"action": "left_click", "coordinate": [500, 300]}}\n</tool_call>'
+        )
+        step = parse_raw_output(raw, output_mode="qwen3")
+        assert len(step.actions) == 1
+        assert step.actions[0].raw_arguments is not None
+        assert step.actions[0].raw_arguments["coordinate"] == [500, 300]
+
+    def test_qwen3_mode_raw_arguments_all_action_types(self):
+        """All Qwen3-VL action types should populate raw_arguments."""
+        cases = [
+            ("left_click", {"action": "left_click", "coordinate": [100, 200]}),
+            ("right_click", {"action": "right_click", "coordinate": [100, 200]}),
+            ("double_click", {"action": "double_click", "coordinate": [100, 200]}),
+            ("triple_click", {"action": "triple_click", "coordinate": [100, 200]}),
+            ("mouse_move", {"action": "mouse_move", "coordinate": [100, 200]}),
+            ("key", {"action": "key", "keys": ["ctrl", "c"]}),
+            ("type", {"action": "type", "text": "hello"}),
+            ("scroll", {"action": "scroll", "coordinate": [500, 300], "direction": "up"}),
+            ("wait", {"action": "wait", "time": 2.0}),
+            ("terminate", {"action": "terminate", "status": "success"}),
+            ("left_click_drag", {"action": "left_click_drag", "start_coordinate": [100, 100], "coordinate": [500, 300]}),
+            ("press_click", {"action": "press_click", "keys": ["ctrl"], "click_type": "left_click", "coordinate": [500, 300]}),
+        ]
+        import json
+        for action_name, arguments in cases:
+            raw = (
+                f'<tool_call>\n{json.dumps({"name": "computer_use", "arguments": arguments})}\n</tool_call>'
+            )
+            step = parse_raw_output(raw, output_mode="qwen3")
+            assert len(step.actions) >= 1, f"No actions parsed for {action_name}"
+            for a in step.actions:
+                assert a.raw_arguments is not None, f"raw_arguments is None for {action_name}"
+
+    def test_legacy_mode_no_raw_arguments(self):
+        """Legacy-parsed actions should have raw_arguments=None."""
+        raw = "<|think_start|>Click<|think_end|>\n<|action_start|>click(500, 300)<|action_end|>"
+        step = parse_raw_output(raw, output_mode="legacy")
+        assert len(step.actions) == 1
+        assert step.actions[0].raw_arguments is None
+
     def test_qwen3_mode_malformed_json(self):
         raw = "<tool_call>\nnot valid json\n</tool_call>"
-        step = parse_raw_output(raw, parser_mode="qwen3")
+        step = parse_raw_output(raw, output_mode="qwen3")
         assert step.actions == []
 
     def test_auto_mode_detects_qwen3(self):
-        step = parse_raw_output(self.QWEN3_CLICK, parser_mode="auto")
+        step = parse_raw_output(self.QWEN3_CLICK, output_mode="auto")
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.CLICK
 
     def test_auto_mode_falls_back_to_legacy(self):
-        step = parse_raw_output(self.LEGACY_CLICK, parser_mode="auto")
+        step = parse_raw_output(self.LEGACY_CLICK, output_mode="auto")
         assert len(step.actions) == 1
         assert step.actions[0].type == ActionType.CLICK
 
@@ -423,15 +467,15 @@ class TestParserMode:
 
 
 class TestPromptMode:
-    """Test prompt_mode parameter in build_prompt."""
+    """Test output_mode parameter in build_prompt."""
 
     def test_legacy_prompt(self):
-        prompt = build_prompt("Open Firefox", prompt_mode="legacy")
+        prompt = build_prompt("Open Firefox", output_mode="legacy")
         assert "<|think_start|>" in prompt
         assert "Open Firefox" in prompt
 
     def test_qwen3_prompt(self):
-        prompt = build_prompt("Open Firefox", prompt_mode="qwen3")
+        prompt = build_prompt("Open Firefox", output_mode="qwen3")
         assert "Instruction: Open Firefox" in prompt
         assert "<|think_start|>" not in prompt
 

@@ -35,18 +35,18 @@ The user instruction is:
 
 def build_prompt(
     task_description: str,
-    prompt_mode: str = "legacy",
+    output_mode: str = "legacy",
 ) -> str:
     """Build the instruction prompt.
 
     Args:
         task_description: The task description to include in the prompt
-        prompt_mode: "legacy" (OAGI tag format) or "qwen3" (Qwen3-VL tool_call format)
+        output_mode: "legacy" (OAGI tag format) or "qwen3" (Qwen3-VL tool_call format)
 
     Returns:
         The formatted prompt string
     """
-    if prompt_mode == "qwen3":
+    if output_mode == "qwen3":
         return qwen3vl_build_prompt(task_description)
     return instruction_template.format(instruction=task_description)
 

@@ -35,6 +35,11 @@ class Action(BaseModel):
     count: int | None = Field(
         default=1, ge=1, description="Number of times to repeat the action"
     )
+    raw_arguments: dict | None = Field(
+        default=None,
+        description="Original structured arguments from model output (e.g., Qwen3-VL JSON). "
+        "When present, converters can use this directly instead of re-parsing the argument string.",
+    )
 
 
 def parse_coords(args_str: str) -> tuple[int, int] | None:
